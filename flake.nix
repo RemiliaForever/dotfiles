@@ -62,7 +62,6 @@
             nixos-wsl = inputs.nixos-wsl;
             jovian = inputs.jovian;
             aagl = inputs.aagl;
-            spicetify = inputs.spicetify;
           };
 
           modules = [
