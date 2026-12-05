@@ -8,9 +8,6 @@
         "flakes"
       ];
 
-      max-substitution-jobs = 32;
-      http-connections = 32;
-      download-buffer-size = 268435456;
       substituters = [
         # "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
         "https://cache.nixos.org/"
