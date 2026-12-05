@@ -1,8 +1,6 @@
 {
   jovian,
   pkgs,
-  config,
-  lib,
   ...
 }:
 
@@ -19,7 +17,7 @@
     enable = true;
     protontricks.enable = true;
     extraCompatPackages = with pkgs; [
-      proton-ge-bin
+      proton-cachyos-bin
     ];
   };
 
@@ -34,14 +32,14 @@
   };
 
   # https://github.com/Jovian-Experiments/Jovian-NixOS/pull/376
-  nixpkgs.overlays = [
-    (final: prev: {
-      gamescope-session = prev.gamescope-session.override {
-        steam = prev.steam.override (old: {
-          extraPkgs =
-            pkgs: config.programs.steam.extraPackages ++ lib.optionals (old ? extraPkgs) (pkgs: [ pkgs ]);
-        });
-      };
-    })
-  ];
+  # nixpkgs.overlays = [
+  #   (final: prev: {
+  #     gamescope-session = prev.gamescope-session.override {
+  #       steam = prev.steam.override (old: {
+  #         extraPkgs =
+  #           pkgs: config.programs.steam.extraPackages ++ lib.optionals (old ? extraPkgs) (pkgs: [ pkgs ]);
+  #       });
+  #     };
+  #   })
+  # ];
 }
