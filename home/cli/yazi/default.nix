@@ -14,6 +14,10 @@
         max_height = 2160;
         cache_dir = "~/.cache/yazi";
       };
+      tasks = {
+        image_alloc = 1073741824;
+        image_bound = [ 20000 20000 ];
+      };
     };
     keymap = {
       mgr.prepend_keymap = [
