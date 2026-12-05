@@ -27,7 +27,7 @@ let
     "dmhy.org"
   ];
   proxy_ip = [
-    "::/0"
+    "2000::/3"
   ];
 in
 {
@@ -42,7 +42,6 @@ in
           control_url = "https://tailscale.koumakan.cc:34369";
           detour = "direct-out";
           hostname = host.hostname;
-          state_directory = "/var/lib/sing-box/tailscale";
           system_interface = true;
           system_interface_name = "tailscale";
           auth_key._secret = config.sops.secrets."tailscale/auth-key".path;
@@ -56,7 +55,13 @@ in
             "172.22.0.1/30"
             "fdfe:dcba:9876::1/126"
           ];
+          # Explicit addresses avoid address-only DNS hijacking in 1.14.6.
+          dns_address = [
+            "172.22.0.2"
+            "fdfe:dcba:9876::2"
+          ];
           auto_route = true;
+          # auto_redirect = true;
           strict_route = true;
         }
       ];
@@ -107,18 +112,20 @@ in
             domain_suffix = [ "tailscale.internal" ];
             server = "dns-headscale";
           }
+          # Return NOERROR with no AAAA answers locally, rather than forwarding the query.
+          # Keep before upstream selection; unlike route rules, this ends DNS handling here.
+          {
+            action = "predefined";
+            query_type = [ "AAAA" ];
+            rule_set = "geosite-cn";
+            domain_suffix = direct_domain;
+            rcode = "NOERROR";
+          }
           {
             action = "route";
             rule_set = "geosite-cn";
             domain_suffix = direct_domain;
             server = "dns-local";
-            strategy = "ipv4_only";
-          }
-          {
-            action = "route";
-            domain_suffix = proxy_domain;
-            server = "dns-proxy";
-            strategy = "prefer_ipv6";
           }
         ];
         final = "dns-proxy";
@@ -127,6 +134,11 @@ in
         {
           tag = "direct-out";
           type = "direct";
+          # Resolve domain-based HTTP/SOCKS targets locally, bypassing DNS rules; use IPv4.
+          domain_resolver = {
+            server = "dns-local";
+            strategy = "ipv4_only";
+          };
           connect_timeout = "10s";
           tcp_fast_open = true;
         }
@@ -156,21 +168,21 @@ in
             type = "remote";
             format = "binary";
             url = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs";
-            download_detour = "vless-out";
+            http_client.detour = "vless-out";
           }
           {
             tag = "geosite-steam-cn";
             type = "remote";
             format = "binary";
             url = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-steam@cn.srs";
-            download_detour = "vless-out";
+            http_client.detour = "vless-out";
           }
           {
             tag = "geoip-cn";
             type = "remote";
             format = "binary";
             url = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs";
-            download_detour = "vless-out";
+            http_client.detour = "vless-out";
           }
         ];
         rules = [
@@ -186,7 +198,6 @@ in
           }
           {
             action = "route";
-            rule_set = [ ];
             domain_suffix = proxy_domain;
             ip_cidr = proxy_ip;
             outbound = "vless-out";
@@ -206,12 +217,17 @@ in
         ];
         final = "vless-out";
         auto_detect_interface = true;
+        # Bootstrap proxy nodes from static hosts.
         default_domain_resolver = "dns-hosts";
       };
-      experimental.clash_api = {
-        external_controller = "127.0.0.1:9090";
-        external_ui = "/var/lib/sing-box/ui";
-        external_ui_download_url = "https://github.com/haishanh/yacd/archive/gh-pages.zip";
+      experimental = {
+        # Persist downloaded rule-sets; DNS answer persistence requires store_dns.
+        cache_file.enabled = true;
+        clash_api = {
+          external_controller = "127.0.0.1:9090";
+          external_ui = "ui";
+          external_ui_download_url = "https://github.com/haishanh/yacd/archive/gh-pages.zip";
+        };
       };
     };
   };
