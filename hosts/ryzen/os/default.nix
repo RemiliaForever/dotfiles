@@ -24,7 +24,7 @@
     inbounds = [
       {
         tag = "http-in";
-        type = "http";
+        type = "mixed";
         listen = "0.0.0.0";
         listen_port = 1080;
       }
