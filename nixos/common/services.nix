@@ -10,6 +10,8 @@
       OnBootSec = "15min";
       OnUnitActiveSec = "1h";
     };
+
+    oomd.enable = false;
   };
 
   services = {
@@ -29,6 +31,13 @@
     journald.settings.Journal = {
       SystemMaxUse = "1G";
       RuntimeMaxUse = "512M";
+    };
+
+    earlyoom = {
+      enable = true;
+      enableNotifications = true;
+      freeMemThreshold = 3;
+      freeMemKillThreshold = 1;
     };
   };
 }
