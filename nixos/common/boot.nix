@@ -23,7 +23,10 @@
     };
 
     kernelParams = [ "split_lock_detect=off" ];
-    kernelModules = [ "tcp_bbr" ];
+    kernelModules = [
+      "tcp_bbr"
+      "ntsync"
+    ];
 
     kernel.sysctl = {
       "net.ipv4.conf.default.rp_filter" = 1;
