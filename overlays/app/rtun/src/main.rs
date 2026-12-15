@@ -80,6 +80,10 @@ pub struct ServerArgs {
     /// Address to accept client control/data connections on.
     #[arg(long, default_value = "0.0.0.0:13300")]
     pub listen: String,
+    /// Close a control session after this many seconds without a ping (0 disables).
+    /// Set higher than the client's keepalive interval.
+    #[arg(long, default_value_t = 60)]
+    pub keepalive_timeout: u64,
     /// Pre-shared key; must match the client. Also the AEAD key material.
     #[arg(long, env = "RTUN_SECRET", default_value = DEFAULT_SECRET)]
     pub secret: String,
@@ -96,7 +100,7 @@ pub struct ClientArgs {
     /// Pre-shared key; must match the server. Also the AEAD key material.
     #[arg(long, env = "RTUN_SECRET", default_value = DEFAULT_SECRET)]
     pub secret: String,
-    /// Keepalive ping interval in seconds (0 disables).
+    /// Keepalive ping interval in seconds (0 disables; also disable the server timeout).
     #[arg(long, default_value_t = 30)]
     pub keepalive_interval: u64,
     /// Consecutive missed keepalives before the connection is dropped.
@@ -137,7 +141,7 @@ fn main() -> ExitCode {
 /// Runs the requested role, returning true if it failed.
 async fn run(cmd: Command) -> bool {
     match cmd {
-        Command::Server(args) => Server::new(args.secret)
+        Command::Server(args) => Server::new(args.secret, args.keepalive_timeout)
             .run(&args.listen)
             .await
             .inspect_err(|e| error!(target: "server", "{e:#}"))

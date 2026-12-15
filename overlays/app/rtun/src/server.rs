@@ -31,13 +31,19 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// connections, so the pending-stream registry lives here, keyed globally.
 pub struct Server {
     secret: String,
+    keepalive_timeout: Duration,
     pending: Mutex<HashMap<u64, oneshot::Sender<Enc>>>,
     next_id: AtomicU64,
 }
 
 impl Server {
-    pub fn new(secret: String) -> Arc<Self> {
-        Arc::new(Self { secret, pending: Mutex::new(HashMap::new()), next_id: AtomicU64::new(1) })
+    pub fn new(secret: String, keepalive_timeout: u64) -> Arc<Self> {
+        Arc::new(Self {
+            secret,
+            keepalive_timeout: Duration::from_secs(keepalive_timeout),
+            pending: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+        })
     }
 
     pub async fn run(self: Arc<Self>, listen: &str) -> Result<()> {
@@ -144,39 +150,40 @@ async fn control_session(server: Arc<Server>, cs: Enc) -> Result<()> {
         info!("bound {t}");
     }
 
-    // One writer task owns the control connection. Dropping the set aborts every
-    // task in it, so no exit path can leave a listener bound. Instrumenting keeps
-    // the session span, which is not current once a task is first polled.
     let (tx, rx) = mpsc::channel::<CtrlMsg>(64);
     let mut tasks = JoinSet::new();
-    tasks.spawn(control_writer(wr, rx).instrument(Span::current()));
     for (listener, tunnel) in listeners {
-        let loop_fut = accept_loop(server.clone(), listener, tunnel, tx.clone());
-        tasks.spawn(loop_fut.instrument(Span::current()));
+        tasks.spawn(
+            accept_loop(server.clone(), listener, tunnel, tx.clone()).instrument(Span::current()),
+        );
     }
 
-    loop {
-        match CtrlMsg::read_from(&mut rd).await {
-            Ok(CtrlMsg::Ping) => {
+    let idle = server.keepalive_timeout;
+    let keepalive = async {
+        loop {
+            let reply = async {
+                while !matches!(CtrlMsg::read_from(&mut rd).await?, CtrlMsg::Ping) {}
                 trace!("ping, answering pong");
-                if tx.send(CtrlMsg::Pong).await.is_err() {
-                    debug!("control writer gone, ending session");
-                    break;
-                }
+                tx.send(CtrlMsg::Pong).await.context("control writer gone")
+            };
+            match if idle.is_zero() { Ok(reply.await) } else { timeout(idle, reply).await } {
+                Ok(Ok(())) => continue,
+                Ok(Err(e)) => debug!("control ended: {e:#}"),
+                Err(_) => warn!("control keepalive timed out after {}s", idle.as_secs()),
             }
-            Ok(_) => {} // the client sends nothing else
-            Err(e) => {
-                debug!("control read ended: {e:#}");
-                break;
-            }
+            break;
         }
+    };
+    tokio::select! {
+        () = keepalive => {},
+        () = control_writer(wr, rx) => {},
     }
-
+    tasks.shutdown().await;
     info!("control connection closed");
     Ok(())
 }
 
-/// Drains control messages onto the (encrypted) control connection.
+/// Writes queued messages to the control connection.
 async fn control_writer<W: AsyncWriteExt + Unpin>(mut wr: W, mut rx: mpsc::Receiver<CtrlMsg>) {
     while let Some(msg) = rx.recv().await {
         if let Err(e) = msg.write_to(&mut wr).await {
