@@ -16,7 +16,10 @@
       };
       tasks = {
         image_alloc = 1073741824;
-        image_bound = [ 20000 20000 ];
+        image_bound = [
+          20000
+          20000
+        ];
       };
     };
     keymap = {
@@ -49,7 +52,7 @@
     plugins = {
       full-border = pkgs.yaziPlugins.full-border;
       ui = ./ui.yazi;
-      clipboard = pkgs.yaziPlugins.wl-clipboard;
+      wl-clipboard = pkgs.yaziPlugins.wl-clipboard;
       smart-paste = pkgs.yaziPlugins.smart-paste;
       recycle-bin = pkgs.yaziPlugins.recycle-bin;
     };
