@@ -8,9 +8,12 @@
         "flakes"
       ];
 
+      connect-timeout = 5;
+      stalled-download-timeout = 10;
+      filetransfer-retry-attempts = 2;
       substituters = [
         # "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
-        # "https://mirrors.ustc.edu.cn/nix-channels/store"
+        "https://mirrors.ustc.edu.cn/nix-channels/store"
         "https://cache.nixos.org/"
         "https://cache.nixos-cuda.org"
         "https://nix-community.cachix.org"
