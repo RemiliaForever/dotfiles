@@ -88,6 +88,7 @@
     ab = "pi --models 'breeze/gpt-*'";
     ag = "pi --models 'github-copilot/gpt-6-luna,github-copilot/gpt-6.2-sol'";
     ad = "pi --models 'deepseek/deepseek-flash'";
+    av = "pi --models 'volcengine-plan/*'";
   };
 
   programs.fzf = {
