@@ -91,8 +91,8 @@ in
             type = "hosts";
             predefined = {
               "singbox.koumakan.cc" = [
-                "154.17.13.197"
                 "154.17.21.145"
+                "154.17.13.197"
               ];
               "tailscale.koumakan.cc" = [ "106.14.245.151" ];
             };
