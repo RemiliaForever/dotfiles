@@ -5,17 +5,25 @@
   ...
 }:
 
+let
+  mpkgs =
+    if cudaSupport then
+      pkgs.pkgsCuda
+    else if rocmSupport then
+      pkgs.pkgsRocm
+    else
+      pkgs;
+in
 {
   home.packages = with pkgs; [
+    ardour
     bambu-studio
-    (blender.override {
-      inherit cudaSupport rocmSupport;
-    })
     darktable
     kdePackages.kdenlive
     kdePackages.kwave
     krita
-    ardour
-    (obs-studio.override { inherit cudaSupport; })
+
+    mpkgs.blender
+    mpkgs.obs-studio
   ];
 }
