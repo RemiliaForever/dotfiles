@@ -20,7 +20,7 @@ let
     "deadzonerogue.com"
   ];
   direct_ip = [
-    "154.17.13.197"
+    "179.253.227.67"
     "154.17.21.145"
   ];
   proxy_domain = [
@@ -91,8 +91,8 @@ in
             type = "hosts";
             predefined = {
               "singbox.koumakan.cc" = [
+                "179.253.227.67"
                 "154.17.21.145"
-                "154.17.13.197"
               ];
               "tailscale.koumakan.cc" = [ "106.14.245.151" ];
             };
