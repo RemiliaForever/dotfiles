@@ -16,6 +16,7 @@
     (pass-nodmenu.withExtensions (ext: [ ext.pass-otp ]))
 
     pi-coding-agent
+    agent-of-empires
   ];
 
   home.sessionVariables = {
