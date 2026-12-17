@@ -125,6 +125,9 @@
       extraConfig = ''
         set -g status off
         set -g allow-passthrough on
+        set -g extended-keys on
+        set -g extended-keys-format csi-u
+
         unbind -a
         set -g prefix None
         bind-key -n 'C-\' detach-client
