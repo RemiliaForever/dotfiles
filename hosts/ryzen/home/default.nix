@@ -21,6 +21,17 @@
     telegram-desktop
   ];
 
+  systemd.user.services.aoe = {
+    Unit.Description = "Agent of Empires daemon";
+    Service = {
+      ExecStart = "${lib.getExe pkgs.agent-of-empires} serve --foreground --no-open --host 0.0.0.0 --port 41807 --auth token --behind-proxy --allowed-host openai.koumakan.cc --dangerously-allow-plaintext-remote";
+      Restart = "on-failure";
+      RestartSec = "3s";
+      StandardOutput = "null";
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
+
   programs = {
     starship.settings.hostname.style = "yellow";
 
