@@ -1,0 +1,43 @@
+diff --git a/src/tui/home/input.rs b/src/tui/home/input.rs
+--- a/src/tui/home/input.rs
++++ b/src/tui/home/input.rs
+@@ -7712,14 +7712,18 @@
+         // The exit chord is checked before drift: exiting is always safe, and a user
+         // escaping a stuck live mode shouldn't hit a "session ended" dialog on the way.
+         if live_send::chord_list_matches(&state.exit_chords, key) {
+             self.exit_live_send_and_restore_sizing(&state);
++            if live_send::chord_matches((KeyCode::Char('q'), KeyModifiers::CONTROL), key) {
++                Self::reset_fcitx_for_live_shortcut();
++            }
+             return None;
+         }
+         // Leader press: arm the live-send command menu and swallow the keystroke; the
+         // next key goes to the pending-leader branch at the top. Checked after the exit
+         // chord so a leader misconfigured as the exit chord still exits.
+         if let Some(leader) = state.leader {
+             if live_send::chord_matches(leader, key) {
++                Self::reset_fcitx_for_live_shortcut();
+                 self.live_send_pending_leader = true;
+                 return None;
+             }
+@@ -7747,6 +7751,20 @@
+         None
+     }
+ 
++    fn reset_fcitx_for_live_shortcut() {
++        if std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_none() {
++            return;
++        }
++        std::thread::spawn(|| {
++            let _ = std::process::Command::new("fcitx5-remote")
++                .args(["--check", "-c"])
++                .stdin(std::process::Stdio::null())
++                .stdout(std::process::Stdio::null())
++                .stderr(std::process::Stdio::null())
++                .status();
++        });
++    }
++
+     /// Exit live-send before an activation hands the terminal to a tmux attach. With
+     /// `click_action = LiveSend` the first click of a double-click already entered
+     /// live-send, and the second resolves to an attach. Without this teardown the
