@@ -25,10 +25,9 @@
     aoe-tmux = {
       Unit.Description = "tmux server for Agent of Empires";
       Service = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        ExecStart = "${pkgs.tmux}/bin/tmux -L aoe-tmux new-session -d -s keepalive 'sleep infinity'";
-        ExecStop = "${pkgs.tmux}/bin/tmux -L aoe-tmux kill-server";
+        Type = "simple";
+        ExecStart = "${pkgs.tmux}/bin/tmux -D -L aoe-tmux";
+        Restart = "on-failure";
       };
       Install.WantedBy = [ "default.target" ];
     };
