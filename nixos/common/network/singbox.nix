@@ -21,7 +21,7 @@ let
   ];
   direct_ip = [
     "179.253.227.67"
-    "154.17.21.145"
+    "64.186.227.108"
   ];
   proxy_domain = [
     "dmhy.org"
@@ -92,7 +92,7 @@ in
             predefined = {
               "singbox.koumakan.cc" = [
                 "179.253.227.67"
-                "154.17.21.145"
+                "64.186.227.108"
               ];
               "tailscale.koumakan.cc" = [ "106.14.245.151" ];
             };
