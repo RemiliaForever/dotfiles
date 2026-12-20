@@ -21,15 +21,31 @@
     telegram-desktop
   ];
 
-  systemd.user.services.aoe = {
-    Unit.Description = "Agent of Empires daemon";
-    Service = {
-      ExecStart = "${lib.getExe pkgs.agent-of-empires} serve --foreground --no-open --host 0.0.0.0 --port 41807 --auth token --behind-proxy --allowed-host openai.koumakan.cc --dangerously-allow-plaintext-remote";
-      Restart = "on-failure";
-      RestartSec = "3s";
-      StandardOutput = "null";
+  systemd.user.services = {
+    aoe-tmux = {
+      Unit.Description = "tmux server for Agent of Empires";
+      Service = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${pkgs.tmux}/bin/tmux -L aoe-tmux new-session -d -s keepalive 'sleep infinity'";
+        ExecStop = "${pkgs.tmux}/bin/tmux -L aoe-tmux kill-server";
+      };
+      Install.WantedBy = [ "default.target" ];
     };
-    Install.WantedBy = [ "default.target" ];
+    aoe = {
+      Unit = {
+        Description = "Agent of Empires daemon";
+        Wants = [ "aoe-tmux.service" ];
+        After = [ "aoe-tmux.service" ];
+      };
+      Service = {
+        ExecStart = "${lib.getExe pkgs.agent-of-empires} serve --foreground --no-open --host 0.0.0.0 --port 41807 --auth token --behind-proxy --allowed-host openai.koumakan.cc --dangerously-allow-plaintext-remote";
+        Restart = "on-failure";
+        RestartSec = "3s";
+        StandardOutput = "null";
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
   };
 
   programs = {
