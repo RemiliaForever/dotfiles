@@ -15,13 +15,13 @@ let
     # work
     "fmsh.com"
     "deepseek.com"
-    # game
-    "steamcontent.com"
-    "deadzonerogue.com"
   ];
   direct_ip = [
     "179.253.227.67"
     "64.186.227.108"
+  ];
+  direct_process = [
+    "dota2"
   ];
   proxy_domain = [
     "dmhy.org"
@@ -117,13 +117,19 @@ in
           {
             action = "predefined";
             query_type = [ "AAAA" ];
-            rule_set = "geosite-cn";
+            rule_set = [
+              "geosite-cn"
+              "geosite-category-game-platforms-download"
+            ];
             domain_suffix = direct_domain;
             rcode = "NOERROR";
           }
           {
             action = "route";
-            rule_set = "geosite-cn";
+            rule_set = [
+              "geosite-cn"
+              "geosite-category-game-platforms-download"
+            ];
             domain_suffix = direct_domain;
             server = "dns-local";
           }
@@ -162,6 +168,7 @@ in
         }
       ];
       route = {
+        find_process = true;
         rule_set = [
           {
             tag = "geosite-cn";
@@ -171,10 +178,10 @@ in
             http_client.detour = "vless-out";
           }
           {
-            tag = "geosite-steam-cn";
+            tag = "geosite-category-game-platforms-download";
             type = "remote";
             format = "binary";
-            url = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-steam@cn.srs";
+            url = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-game-platforms-download.srs";
             http_client.detour = "vless-out";
           }
           {
@@ -198,6 +205,11 @@ in
           }
           {
             action = "route";
+            process_name = direct_process;
+            outbound = "direct-out";
+          }
+          {
+            action = "route";
             domain_suffix = proxy_domain;
             ip_cidr = proxy_ip;
             outbound = "vless-out";
@@ -207,7 +219,7 @@ in
             ip_is_private = true;
             rule_set = [
               "geosite-cn"
-              "geosite-steam-cn"
+              "geosite-category-game-platforms-download"
               "geoip-cn"
             ];
             domain_suffix = direct_domain;
