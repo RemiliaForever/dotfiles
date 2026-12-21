@@ -54,8 +54,6 @@
 
         Format replies to the user as markdown.
 
-        For Telegram turns, never call `ask_user_question`, use top-level `telegram_button` comments for choices, for free-text input, ask the user to reply normally.
-
         # Workflow
 
         OS is NixOS. If a command is not available, invoke it via `nix shell nixpkgs#<package> -c <command>`.
@@ -63,6 +61,10 @@
         Before reporting a task complete, clean up incidental artifacts you generated (e.g. `nix build`'s `result` symlink, scratch files under `/tmp`). Leave alone pre-existing files, normal build outputs (`target/`, `dist/`), and outputs the user asked to keep. Ask if unsure.
 
         When creating a new git worktree, place it under `.pi/worktrees/` at the project root (e.g. `.pi/worktrees/<name>`).
+
+        Use `bg_run` instead of `bash` for commands expected to take a long time, such as builds, test suites, dev servers, and large file transfers. Do not use `nohup` or `setsid` to detach tasks, as this prevents tracking.
+
+        When using `todo`, mark each task `in_progress` before starting and `completed` as soon as it is done, rather than batching updates at the end. When the scope changes, promptly remove obsolete todos and add the new tasks before proceeding.
 
         # Coding
 
@@ -75,10 +77,6 @@
         Use `.pi/temp/:filename:` in project root for temporary files. Do not put files in system/user temp dir.
 
         Clean up temp files after job completion. If a temp file is needed for debugging, ask the user to save it explicitly.
-
-        # Background Tasks
-
-        Use bg_run to run background tasks. Avoid using `nohup` or `setsid` make background task not tracable.
       '';
     in
     {
