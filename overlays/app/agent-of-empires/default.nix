@@ -12,7 +12,10 @@ let
   getFlake = builtins.getAttr "getFlake" builtins;
   upstream = getFlake "github:agent-of-empires/agent-of-empires/ae0914760a0dacd70900a15de8365bcd2d33b413";
   aoe = upstream.packages.${stdenv.hostPlatform.system}.aoe-with-web.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./reset-fcitx-on-live-shortcuts.patch ];
+    patches = (old.patches or [ ]) ++ [
+      ./reset-fcitx-on-live-shortcuts.patch
+      ./kitty-terminal-preview.patch
+    ];
   });
   runtimePath = lib.makeBinPath [
     fcitx5
