@@ -8,6 +8,7 @@
       kotlin-lsp = final.callPackage ./app/kotlin-lsp { }; # https://github.com/NixOS/nixpkgs/pull/482845
       rtun = final.callPackage ./app/rtun { };
       qqmusic = final.callPackage ./app/qqmusic { official = prev.qqmusic; };
+      sculta = final.callPackage ./app/sculta { };
     })
     (import ./patch/update.nix)
     (import ./patch/pr.nix)
