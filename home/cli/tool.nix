@@ -64,7 +64,9 @@
 
         When creating a new git worktree, place it under `.pi/worktrees/` at the project root (e.g. `.pi/worktrees/<name>`).
 
-        Use `bg_run` instead of `bash` for commands expected to take a long time, such as builds, test suites, dev servers, and large file transfers. Do not use `nohup` or `setsid` to detach tasks, as this prevents tracking.
+        Use `bg_run` instead of `bash` for long-running shell tasks, such as builds, test suites, dev servers, and large file transfers. Set `isAgent: false` and default to `surviveReload: true` to preserve ordinary shell tasks across an in-process Pi `/reload`. Do not use `nohup` or `setsid` to detach tasks, as this prevents tracking.
+
+        Use `pi-subagents` for all delegated agent work. Do not launch agents through `pi-background-tasks` (`bg_run` with `isAgent: true`, `bg_delegate`, `bg_run_pi_attested`, or Fusion workflows).
 
         When using `todo`, mark each task `in_progress` before starting and `completed` as soon as it is done, rather than batching updates at the end. When the scope changes, promptly remove obsolete todos and add the new tasks before proceeding.
 
