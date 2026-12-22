@@ -14,7 +14,7 @@ let
   aoe = upstream.packages.${stdenv.hostPlatform.system}.aoe-with-web.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
       ./reset-fcitx-on-live-shortcuts.patch
-      ./kitty-terminal-preview.patch
+      ./running-time-age-column.patch
     ];
   });
   runtimePath = lib.makeBinPath [

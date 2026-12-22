@@ -1,0 +1,185 @@
+--- a/aoe-daemon-client/src/wire.rs
++++ b/aoe-daemon-client/src/wire.rs
+@@ -2042,6 +2042,9 @@
+     /// Distinct from `last_accessed_at`: viewing or messaging a session bumps
+     /// `last_accessed_at` but leaves `idle_entered_at` alone.
+     pub idle_entered_at: Option<String>,
++    /// When the daemon first published this continuous Running period.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub running_since: Option<String>,
+     /// The latest transition into Idle, kept after the session leaves Idle. Only moves forward.
+     #[serde(default)]
+     pub last_idle_at: Option<String>,
+--- a/src/server/api/sessions/model.rs
++++ b/src/server/api/sessions/model.rs
+@@ -134,6 +134,7 @@
+         created_at: row.created_at.to_rfc3339(),
+         last_accessed_at: timestamp(row.last_accessed_at),
+         idle_entered_at: timestamp(row.idle_entered_at),
++        running_since: None,
+         last_idle_at: timestamp(row.last_idle_at),
+         last_error: row.last_error.map(str::to_string),
+         last_error_evidence: row.last_error_evidence,
+--- a/src/server/api/sessions/list.rs
++++ b/src/server/api/sessions/list.rs
+@@ -1520,6 +1520,7 @@
+             created_at: "2025-01-01T00:00:00Z".to_string(),
+             last_accessed_at: None,
+             idle_entered_at: None,
++            running_since: None,
+             last_idle_at: None,
+             last_error: None,
+             last_error_evidence: None,
+--- a/src/server/runtime.rs
++++ b/src/server/runtime.rs
+@@ -55,6 +55,22 @@
+
+ /// A timer tick re-projects at least this often even when no input changed.
+ const PROJECTION_SAFETY_NET: Duration = Duration::from_secs(30);
++
++fn record_running_starts(
++    sessions: &mut [crate::daemon::SessionResponse],
++    previous: &[crate::daemon::SessionResponse],
++    now: &str,
++) {
++    let running = crate::session::Status::Running.wire_str();
++    let starts: HashMap<_, _> = previous
++        .iter()
++        .filter_map(|row| row.running_since.as_deref().map(|start| (row.id.as_str(), start)))
++        .collect();
++    for row in sessions {
++        row.running_since = (row.status == running)
++            .then(|| starts.get(row.id.as_str()).copied().unwrap_or(now).to_owned());
++    }
++}
+
+ /// What `project_sessions` reads that changes without waking the publisher.
+ /// The rest (disk config, wall-clock expiry) is covered by [`PROJECTION_SAFETY_NET`].
+@@ -259,6 +275,15 @@
+         for session in &mut sessions {
+             super::api::sessions::overlay_hidden(session, &metadata.profiles);
+         }
++        let previous = self.snapshots.borrow().clone();
++        let previous_sessions = previous
++            .as_ref()
++            .map_or(&[][..], |snapshot| snapshot.value.contents.sessions.as_slice());
++        record_running_starts(
++            &mut sessions,
++            previous_sessions,
++            &crate::time::Timestamp::now().to_rfc3339(),
++        );
+         let workspace_ordering =
+             super::api::sessions::compute_merged_ordering(&sessions, &metadata.workspace_ordering);
+         super::api::sessions::rank_by_workspace(&mut sessions, &workspace_ordering);
+@@ -302,7 +327,6 @@
+                 true
+             });
+         }
+-        let previous = self.snapshots.borrow().clone();
+         if let Some(previous) = &previous {
+             if previous.mutation_epoch == mutation_epoch && previous.value.contents == contents {
+                 tracing::debug!(target: "server.runtime", project_ms, changed = false, "projected");
+@@ -879,6 +903,26 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++
++    #[test]
++    fn running_since_survives_reprojection_but_resets_on_next_run() {
++        let row: crate::daemon::SessionResponse = serde_json::from_value(serde_json::json!({
++            "id": "timer"
++        }))
++        .unwrap();
++        let mut rows = [row];
++        for (status, now, expected) in [
++            ("Running", "start", Some("start")),
++            ("Running", "refresh", Some("start")),
++            ("Idle", "idle", None),
++            ("Running", "next", Some("next")),
++        ] {
++            let previous = rows.clone();
++            rows[0].status = status.into();
++            record_running_starts(&mut rows, &previous, now);
++            assert_eq!(rows[0].running_since.as_deref(), expected);
++        }
++    }
+
+     #[tokio::test]
+     #[serial_test::serial]
+--- a/src/tui/home/mod.rs
++++ b/src/tui/home/mod.rs
+@@ -381,6 +381,7 @@
+     pub(super) row_tag_mode: crate::session::config::RowTagMode,
+     pub(super) one_letter_profile_tags: bool,
+     pub(super) show_activity_age: bool,
++    running_since: HashMap<String, crate::time::Timestamp>,
+     pub(super) show_structured_badge: bool,
+     /// Forward captured OSC 52 writes unless `[tmux] clipboard` is disabled.
+     /// Tmux's own clipboard options cannot govern this in-process path.
+--- a/src/tui/home/lifecycle.rs
++++ b/src/tui/home/lifecycle.rs
+@@ -126,6 +126,7 @@
+             row_tag_mode: resolved.session.row_tag,
+             one_letter_profile_tags: false,
+             show_activity_age: resolved.session.show_activity_age,
++            running_since: HashMap::new(),
+             show_structured_badge: resolved.session.show_structured_badge,
+             hide_snoozed_with_stopped: resolved.session.hide_snoozed_with_stopped,
+             sidebar_position: resolved.session.sidebar_position,
+--- a/src/tui/home/status.rs
++++ b/src/tui/home/status.rs
+@@ -497,6 +497,7 @@
+         refresh_metadata: bool,
+     ) -> anyhow::Result<()> {
+         let mut next = indexmap::IndexMap::new();
++        let mut running_since = HashMap::new();
+         // Discover this creation's reservation without mutating the displayed model.
+         let in_flight = self.in_flight_creation_id().or_else(|| {
+             let pending = self.pending_creation.as_ref()?;
+@@ -702,6 +703,9 @@
+                 .map(crate::time::Timestamp::parse_rfc3339)
+                 .transpose()?;
+             instance.last_idle_at = instance.last_idle_at.max(last_idle_at);
++            if let Some(start) = &row.running_since {
++                running_since.insert(row.id.clone(), crate::time::Timestamp::parse_rfc3339(start)?);
++            }
+             next.insert(row.id.clone(), instance);
+         }
+         for (id, name) in suggestion_names {
+@@ -743,6 +747,7 @@
+                 .map(|profile| profile.name.as_str()),
+         );
+         self.instances = next;
++        self.running_since = running_since;
+         self.group_trees = trees;
+         self.storages.extend(opened_storages);
+         self.storages.retain(|name, _| {
+--- a/src/tui/home/render.rs
++++ b/src/tui/home/render.rs
+@@ -1061,12 +1061,13 @@
+     plan
+ }
+
+-/// The activity column's text: remaining snooze, else the age of a
+-/// resting (Idle or Unknown) row, else blank. `last_accessed_at` is only a fallback for a
+-/// missing `idle_entered_at`; on an active row it reads as idle time.
+-fn row_age(inst: &crate::session::Instance) -> String {
++/// Remaining snooze, Running duration, or resting age, in that order.
++fn row_age(inst: &crate::session::Instance, running_since: Option<Timestamp>) -> String {
+     if let Some(remaining) = inst.snooze_remaining() {
+         return format_snooze_remaining(remaining);
++    }
++    if inst.status == Status::Running {
++        return format_relative_age(running_since);
+     }
+     if !matches!(inst.status, Status::Idle | Status::Unknown) {
+         return String::new();
+@@ -2445,7 +2446,7 @@
+             + terminal_badge.as_ref().map_or(0, |s| s.len())
+             + setup_badge.map_or(0, |s| s.len());
+         let age = if self.show_activity_age {
+-            row_age(inst)
++            row_age(inst, self.running_since.get(id).copied())
+         } else {
+             String::new()
+         };
