@@ -15,8 +15,10 @@
     rsync
     (pass-nodmenu.withExtensions (ext: [ ext.pass-otp ]))
 
+    # ai tools
     pi-coding-agent
     agent-of-empires
+    sculta
   ];
 
   home.sessionVariables = {
