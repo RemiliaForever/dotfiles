@@ -2,6 +2,7 @@
 
 {
   imports = [
+    ./ai.nix
     ./etc.nix
     ./git.nix
     ./neomutt
