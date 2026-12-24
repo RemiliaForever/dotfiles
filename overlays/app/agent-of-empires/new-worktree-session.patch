@@ -1,0 +1,315 @@
+--- a/src/tui/home/bindings.rs
++++ b/src/tui/home/bindings.rs
+@@ -42,6 +42,7 @@
+     SearchStart,
+     SearchNext,
+     NewSession,
++    NewWorktreeSession,
+     NewFromSelection,
+     NewFromProject,
+     AttachTerminal,
+@@ -883,12 +884,27 @@
+         }),
+     },
+     Binding {
+-        id: ActionId::NewFromSelection,
++        id: ActionId::NewWorktreeSession,
+         non_strict: &[k('N')],
+         strict: &[ctrl('n')],
+         context: Context::Always,
+         help: Some(HelpMeta {
+             section: HelpSection::Actions,
++            desc: "New session with worktree",
++        }),
++        palette: Some(PaletteMeta {
++            title: "New session with worktree",
++            keywords: &["create", "add", "spawn", "worktree"],
++            group: PaletteGroup::Actions,
++        }),
++    },
++    Binding {
++        id: ActionId::NewFromSelection,
++        non_strict: &[ctrl('n')],
++        strict: &[ctrl('N')],
++        context: Context::Always,
++        help: Some(HelpMeta {
++            section: HelpSection::Actions,
+             desc: "New from selection (new session from a suggestion)",
+         }),
+         palette: Some(PaletteMeta {
+@@ -1544,6 +1560,7 @@
+ pub fn palette_id(id: ActionId) -> &'static str {
+     match id {
+         ActionId::NewSession => "new-session",
++        ActionId::NewWorktreeSession => "new-worktree-session",
+         ActionId::NewFromSelection => "new-from-selection",
+         ActionId::NewFromProject => "new-from-project",
+         ActionId::AttachTerminal => "attach-terminal",
+@@ -1719,6 +1736,29 @@
+         }
+     }
+ 
++    #[test]
++    fn n_is_plain_new_and_shift_n_is_worktree_new() {
++        for strict in [false, true] {
++            let (plain, worktree, selection) = if strict {
++                (key('N'), ctrl_key('n'), ctrl_key('N'))
++            } else {
++                (key('n'), key('N'), ctrl_key('n'))
++            };
++            assert_eq!(
++                resolve(&plain, strict, &ctx()),
++                Some(ActionId::NewSession)
++            );
++            assert_eq!(
++                resolve(&worktree, strict, &ctx()),
++                Some(ActionId::NewWorktreeSession)
++            );
++            assert_eq!(
++                resolve(&selection, strict, &ctx()),
++                Some(ActionId::NewFromSelection)
++            );
++        }
++    }
++
+     #[test]
+     fn labels_match_mode() {
+         assert_eq!(label(ActionId::Diff, false), "D");
+--- a/src/tui/dialogs/new_session/mod.rs
++++ b/src/tui/dialogs/new_session/mod.rs
+@@ -863,6 +863,14 @@
+         self.suggested_title = title;
+     }
+ 
++    pub fn set_worktree_default(&mut self, enabled: bool) {
++        self.worktree_enabled = enabled && !self.selected_tool_host_only();
++        self.worktree_dirty = true;
++        if !self.worktree_enabled {
++            self.worktree_config_mode = false;
++        }
++    }
++
+     /// Applies a preset's rows, each only as far as this form allows. Call after `set_tool`.
+     pub fn set_preset(
+         &mut self,
+@@ -1055,6 +1063,11 @@
+     }
+ 
+     #[cfg(test)]
++    pub fn worktree_value(&self) -> bool {
++        self.worktree_enabled
++    }
++
++    #[cfg(test)]
+     pub fn group_value(&self) -> &str {
+         self.group.value()
+     }
+--- a/src/tui/home/input.rs
++++ b/src/tui/home/input.rs
+@@ -3876,7 +3876,8 @@
+                 self.cursor = self.search_matches[self.search_match_index];
+                 self.update_selected();
+             }
+-            ActionId::NewSession => self.open_new_session_dialog(),
++            ActionId::NewSession => self.open_new_session_prefilled(Some(false)),
++            ActionId::NewWorktreeSession => self.open_new_session_prefilled(Some(true)),
+             ActionId::NewFromSelection => self.open_new_from_selection(),
+             ActionId::NewFromProject => self.open_project_session_picker(),
+             ActionId::AttachTerminal => return self.attach_terminal_for_selected(),
+@@ -4033,6 +4034,10 @@
+     }
+ 
+     fn open_new_from_selection(&mut self) {
++        self.open_new_session_prefilled(None);
++    }
++
++    fn open_new_session_prefilled(&mut self, worktree_default: Option<bool>) {
+         if self.pick_profile_if_missing() {
+             return;
+         }
+@@ -4044,8 +4049,8 @@
+             return;
+         }
+         // Same gate as `open_new_session_dialog`: with no agent available the dialog has
+-        // nothing to create, so point at setup instead. Keeps `'N'` and the group menu's
+-        // New Session in step with `'n'` and the empty-sidebar menu.
++        // nothing to create, so point at setup instead. Keeps the selection shortcut and
++        // the group menu's New Session in step with `'n'` and the empty-sidebar menu.
+         let tools = self.dialog_tools();
+         if !tools.any_in_profiles() {
+             self.show_no_agents();
+@@ -4092,7 +4097,17 @@
+                     .map(|g| crate::session::project_group_display_name(g).to_string())
+             });
+ 
+-        if prefill_path.is_some() || prefill_group.is_some() || self.selected_group.is_some() {
++        let has_prefill =
++            prefill_path.is_some() || prefill_group.is_some() || self.selected_group.is_some();
++        if worktree_default.is_none() && !has_prefill {
++            return;
++        }
++        if worktree_default.is_some()
++            && (self.selected_session.is_some() || self.selected_group.is_some())
++        {
++            self.record_new_session_with_selection();
++        }
++        if has_prefill {
+             let existing_groups: Vec<String> = self.all_group_paths();
+             let current_profile = self
+                 .profile_for_cursor(self.cursor)
+@@ -4118,10 +4133,15 @@
+             {
+                 dialog.inherit_session(inst);
+             }
++            if let Some(enabled) = worktree_default {
++                dialog.set_worktree_default(enabled);
++            }
+             self.new_dialog = Some(dialog);
+-            // The user just used N, so they've discovered it; suppress the tip
+-            // that teaches it.
+-            self.record_used_new_from_selection();
++            if worktree_default.is_none() {
++                self.record_used_new_from_selection();
++            }
++        } else {
++            self.open_new_session_dialog_with_choice(tools, worktree_default);
+         }
+     }
+ 
+@@ -6313,15 +6333,27 @@
+     /// info dialog while a session is being created, the no-agents dialog when no tool is
+     /// available, otherwise the full dialog. Shared by `'n'` and the empty-sidebar click.
+     pub(super) fn open_new_session_dialog(&mut self) {
++        self.open_new_session_dialog_choice(None);
++    }
++
++    fn open_new_session_dialog_choice(&mut self, worktree_default: Option<bool>) {
+         if self.pick_profile_if_missing() {
+             return;
+         }
+-        self.open_new_session_dialog_with(self.dialog_tools());
++        self.open_new_session_dialog_with_choice(self.dialog_tools(), worktree_default);
+     }
+ 
+     /// The dialog itself, for a toolset already resolved: the gate has to see
+     /// the bundled adapter the dialog can offer, not only the native tools.
+     pub(super) fn open_new_session_dialog_with(&mut self, tools: crate::tmux::AvailableTools) {
++        self.open_new_session_dialog_with_choice(tools, None);
++    }
++
++    fn open_new_session_dialog_with_choice(
++        &mut self,
++        tools: crate::tmux::AvailableTools,
++        worktree_default: Option<bool>,
++    ) {
+         if self.creating_stub_id.is_some() {
+             self.info_dialog = Some(InfoDialog::new(
+                 "Please Wait",
+@@ -6333,7 +6365,7 @@
+             self.show_no_agents();
+             return;
+         }
+-        // Opening `n` with a row selected is exactly where `N` (new-from-selection) would
++        // Opening `n` with a row selected is exactly where New-from-selection would
+         // have helped, so count it; past the threshold the tip earns its way into the
+         // badge and a one-time pop (#2262).
+         if self.selected_session.is_some() || self.selected_group.is_some() {
+@@ -6344,6 +6376,9 @@
+         let profiles =
+             list_profiles_for_display().unwrap_or_else(|_| vec![current_profile.clone()]);
+         let mut dialog = NewSessionDialog::new(tools, existing_groups, &current_profile, profiles);
++        if let Some(enabled) = worktree_default {
++            dialog.set_worktree_default(enabled);
++        }
+         dialog.set_recent_sessions(self.instances());
+         self.new_dialog = Some(dialog);
+     }
+--- a/src/tui/home/tests/render_and_save.rs
++++ b/src/tui/home/tests/render_and_save.rs
+@@ -1,4 +1,4 @@
+-//! Row tags, refused renames, group delete per Profile, and what `N` prefills.
++//! Row tags, refused renames, group delete per Profile, and what Ctrl+N prefills.
+ 
+ use super::*;
+ 
+@@ -108,7 +108,39 @@
+     );
+ }
+ 
+-/// `N` on a session copies its agent as well as its path and group, but never its yolo; on a
++/// n/N on a session keep the current path/group prefill while forcing plain vs worktree.
++#[test]
++#[serial]
++fn test_n_and_shift_n_prefill_selected_path_with_worktree_choice() {
++    let codex = instance_in("work-project", "/tmp/work", "work");
++    let mut env = seeded_env(test_home(), &[codex], true);
++    env.view
++        .set_available_tools(AvailableTools::with_tools(&["claude", "codex"]));
++
++    let session_row = env
++        .view
++        .flat_items
++        .iter()
++        .position(|item| matches!(item, Item::Session { .. }))
++        .expect("the session row");
++    for (ch, worktree) in [('n', false), ('N', true)] {
++        env.view.new_dialog = None;
++        env.view.cursor = session_row;
++        env.view.update_selected();
++
++        env.view.handle_key(key(KeyCode::Char(ch)), None);
++        let dialog = env
++            .view
++            .new_dialog
++            .as_ref()
++            .unwrap_or_else(|| panic!("{ch} should open dialog"));
++        assert_eq!(dialog.group_value(), "work");
++        assert_eq!(dialog.path_value(), "/tmp/work");
++        assert_eq!(dialog.worktree_value(), worktree);
++    }
++}
++
++/// Ctrl+N on a session copies its agent as well as its path and group, but never its yolo; on a
+ /// group row there is no session to copy from, so the form keeps its defaults.
+ #[test]
+ #[serial]
+@@ -138,8 +170,15 @@
+         env.view.cursor = row;
+         env.view.update_selected();
+ 
+-        env.view.handle_key(key(KeyCode::Char('N')), None);
+-        let dialog = env.view.new_dialog.as_ref().expect("N should open dialog");
++        env.view.handle_key(
++            KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL),
++            None,
++        );
++        let dialog = env
++            .view
++            .new_dialog
++            .as_ref()
++            .expect("Ctrl+N should open dialog");
+         assert_eq!(dialog.group_value(), "work");
+         assert_eq!(dialog.path_value(), "/tmp/work");
+         assert_eq!(dialog.selected_tool(), tool, "row {row}");
+--- a/src/tui/home/render.rs
++++ b/src/tui/home/render.rs
+@@ -5013,7 +5013,7 @@
+             }
+ 
+             // New session: while a committed search claims a New chord for cycling, advertise
+-            // one it leaves free, else new-from-selection (Shift+N by default), which still
++            // one it leaves free, else new-from-selection (Ctrl+N by default), which still
+             // creates (#3038) but only from a selected session or group.
+             let new_key = |id| {
+                 let shadow = committed_search.then_some(ActionId::SearchNext);
+--- a/src/session/config/mod.rs
++++ b/src/session/config/mod.rs
+@@ -1049,7 +1049,7 @@
+     #[serde(default)]
+     pub new_session_with_selection_count: u32,
+ 
+-    /// Set once the user has actually used `N` (new-from-selection). They've
++    /// Set once the user has actually used `Ctrl+N` (new-from-selection). They've
+     /// discovered the feature, so the tip that teaches it is suppressed even if
+     /// the count above crosses the threshold.
+     #[serde(default)]

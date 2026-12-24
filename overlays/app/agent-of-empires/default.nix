@@ -15,6 +15,7 @@ let
     patches = (old.patches or [ ]) ++ [
       ./reset-fcitx-on-live-shortcuts.patch
       ./running-time-age-column.patch
+      ./new-worktree-session.patch
     ];
   });
   runtimePath = lib.makeBinPath [
