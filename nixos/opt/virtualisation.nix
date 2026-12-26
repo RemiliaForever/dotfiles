@@ -25,7 +25,7 @@
 
   boot.binfmt = {
     preferStaticEmulators = true;
-    emulatedSystems = [ "aarch64-linux" ];
+    emulatedSystems = [ ];
   };
 
   users.users.remilia.extraGroups = [
