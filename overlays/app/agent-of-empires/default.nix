@@ -10,12 +10,13 @@
 let
   # nixd 2.9.4 incorrectly flags builtins.getFlake as unknown.
   getFlake = builtins.getAttr "getFlake" builtins;
-  upstream = getFlake "github:agent-of-empires/agent-of-empires/ae0914760a0dacd70900a15de8365bcd2d33b413";
+  upstream = getFlake "github:agent-of-empires/agent-of-empires/62dcab2be4792f95fb0962d923c3cb81abe115ae";
   aoe = upstream.packages.${stdenv.hostPlatform.system}.aoe-with-web.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
       ./reset-fcitx-on-live-shortcuts.patch
       ./running-time-age-column.patch
       ./new-worktree-session.patch
+      ./skip-group-other-write-check.patch
     ];
   });
   runtimePath = lib.makeBinPath [

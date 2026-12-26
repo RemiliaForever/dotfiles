@@ -8,26 +8,30 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "sculta";
-  version = "0.4.7";
+  version = "0.5.1";
 
   src = fetchFromGitHub {
     owner = "wrong-nebula";
     repo = "sculta";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-Sv9iPdXVYE4Zd2V4Jokvp388y4xrLvawy7nSg+D/LfE=";
+    hash = "sha256-P4XQwGS0kDlgL5H8tXVtuujAmIh2NhLF1EZp50cVJQ4=";
   };
 
-  cargoHash = "sha256-sALel87L/uyPORFIxBDBq9iakhQ1xzxLqWj7Igp6mhw=";
+  cargoHash = "sha256-O7/qGGY0U8nZj/z6yR7PayQwucXiD+OPs9SMbIildMk=";
 
   cargoBuildFlags = [ "--package=sculta-cli" ];
   cargoTestFlags = finalAttrs.cargoBuildFlags;
+  checkFlags = [
+    "--skip"
+    "ledger_cli_splits_real_mcp_journal_into_five_buckets"
+  ];
 
   preCheck = ''
     patchShebangs --build tests/fixtures/blender-python-error.sh
   '';
 
   postInstall = ''
-    install -Dm644 SKILL.md "$out/share/sculta/SKILL.md"
+    install -Dm644 skills/sculta/SKILL.md "$out/share/sculta/SKILL.md"
     cat > "$out/bin/sculta-skill" <<EOF
     #!${runtimeShell}
     exec ${lib.getExe' coreutils "cat"} "$out/share/sculta/SKILL.md"

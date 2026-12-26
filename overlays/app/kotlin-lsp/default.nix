@@ -19,20 +19,20 @@ let
   };
 
   hash = selectSystem {
-    "x86_64-linux" = "sha256-iHXrlkdG/4B+qSC0rWPLUTmqM8tsLQIctpE2XwqDRhg=";
-    "aarch64-linux" = "sha256-AGJPH9tQABDFzhqlUiY8gV9IoQ2EQUMHw3NCfoxOCqs=";
+    "x86_64-linux" = "sha256-6EGKFQm7RVWcD3dtWz+WDH+lrxGFVy4uZcDUpgu6TIw=";
+    "aarch64-linux" = "sha256-8OzmZ7gnPbhWeuIoWR74ZP28ZEX4yy9dP0ofb0qMKgM=";
   };
 
   # JetBrains no longer serves the standalone kotlin-server tarballs on their CDN
   # (every language-server/kotlin-server/*.tar.gz is 404, including the links in
   # the GitHub release notes), so the server is taken from the VS Code extension,
   # which ships the same tree under extension/server.
-  extensionVersion = "0.0.27";
+  extensionVersion = "0.0.272";
 in
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "kotlin-lsp";
-  version = "263.7084.0"; # extension/server/build.txt
+  version = "271.6135.0"; # extension/server/build.txt
 
   src = fetchzip {
     url = "https://JetBrains.gallery.vsassets.io/_apis/public/gallery/publisher/JetBrains/extension/kotlin-server/${extensionVersion}/assetbyname/Microsoft.VisualStudio.Services.VSIXPackage?targetPlatform=${platform}";

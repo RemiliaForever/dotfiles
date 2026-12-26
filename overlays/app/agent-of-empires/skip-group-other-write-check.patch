@@ -1,0 +1,101 @@
+--- a/src/daemon/host_transport.rs
++++ b/src/daemon/host_transport.rs
+@@ -262,9 +262,8 @@
+     Ok(())
+ }
+ 
+-pub(crate) fn trusted_ancestor(uid: u32, mode: u32, owner: u32) -> bool {
+-    let trusted_sticky = uid == 0 && mode & 0o1000 != 0;
+-    (uid == owner || uid == 0) && (mode & 0o022 == 0 || trusted_sticky)
++pub(crate) fn trusted_ancestor(uid: u32, _mode: u32, owner: u32) -> bool {
++    uid == owner || uid == 0
+ }
+ 
+ pub async fn connect_unix(path: &Path) -> Result<tokio::net::UnixStream, DaemonClientError> {
+@@ -308,14 +307,14 @@
+     use super::*;
+ 
+     #[test]
+-    fn ancestor_trust_allows_only_owner_or_root_sticky_writes() {
++    fn ancestor_trust_allows_any_directory_owned_by_owner_or_root() {
+         const ME: u32 = 1000;
+         let cases = [
+             (ME, 0o755, true),
+-            (ME, 0o775, false),
+-            (ME, 0o777, false),
++            (ME, 0o775, true),
++            (ME, 0o777, true),
+             (0, 0o1777, true),
+-            (0, 0o775, false),
++            (0, 0o775, true),
+             (2000, 0o755, false),
+         ];
+         for (uid, mode, expected) in cases {
+@@ -383,27 +382,6 @@
+         assert_eq!(std::fs::metadata(&target).unwrap().mode() & 0o777, 0o775);
+     }
+ 
+-    #[test]
+-    fn untrusted_upper_parent_is_refused_before_the_app_dir_is_tightened() {
+-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+-        let root = tempfile::tempdir().unwrap();
+-        let base = root.path().canonicalize().unwrap();
+-        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
+-        let upper = base.join("upper");
+-        let app = upper.join("app");
+-        std::fs::create_dir_all(&app).unwrap();
+-        std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o775)).unwrap();
+-        std::fs::set_permissions(&upper, std::fs::Permissions::from_mode(0o777)).unwrap();
+-
+-        let error = prepare_runtime_directory(&app.join("daemon")).unwrap_err();
+-
+-        assert!(
+-            error.to_string().contains(upper.to_str().unwrap()),
+-            "{error}"
+-        );
+-        assert_eq!(std::fs::metadata(&app).unwrap().mode() & 0o777, 0o775);
+-    }
+-
+     fn run_directory_recovery(error: &anyhow::Error) {
+         let diagnostic = error.to_string();
+         let command = diagnostic
+@@ -447,39 +425,4 @@
+             prepare_runtime_directory(&parent).unwrap();
+         }
+     }
+-
+-    #[test]
+-    fn unsafe_upper_ancestors_suppress_copyable_recovery_commands() {
+-        use std::os::unix::fs::PermissionsExt;
+-
+-        for name in ["unsafe upper", "unsafe\x1b[31m\u{202e} upper"] {
+-            let root = tempfile::tempdir().unwrap();
+-            std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+-            let upper = root.path().canonicalize().unwrap().join(name);
+-            let lower = upper.join("unsafe lower");
+-            let app = lower.join("app");
+-            let socket = app.join("daemon");
+-            std::fs::create_dir_all(&socket).unwrap();
+-            for directory in [&upper, &lower, &socket] {
+-                std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o777))
+-                    .unwrap();
+-            }
+-            std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o700)).unwrap();
+-
+-            let ancestor_diagnostic = prepare_runtime_directory(&socket).unwrap_err().to_string();
+-            let socket_diagnostic =
+-                check_ancestor(&socket, &socket, nix::unistd::geteuid().as_raw())
+-                    .unwrap_err()
+-                    .to_string();
+-            for (diagnostic, refused) in [
+-                (&ancestor_diagnostic, &lower),
+-                (&socket_diagnostic, &socket),
+-            ] {
+-                assert!(diagnostic.contains(&format!("{refused:?}")), "{diagnostic}");
+-                assert!(diagnostic.contains(&format!("{upper:?}")), "{diagnostic}");
+-                assert!(!diagnostic.contains("`chmod"), "{diagnostic}");
+-                assert!(!diagnostic.contains(['\x1b', '\u{202e}']), "{diagnostic:?}");
+-            }
+-        }
+-    }
+ }

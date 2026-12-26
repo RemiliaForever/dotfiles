@@ -176,7 +176,7 @@
          }
      }
  
-@@ -6313,15 +6333,27 @@
+@@ -6313,14 +6333,26 @@
      /// info dialog while a session is being created, the no-agents dialog when no tool is
      /// available, otherwise the full dialog. Shared by `'n'` and the empty-sidebar click.
      pub(super) fn open_new_session_dialog(&mut self) {
@@ -191,8 +191,7 @@
 +        self.open_new_session_dialog_with_choice(self.dialog_tools(), worktree_default);
      }
  
-     /// The dialog itself, for a toolset already resolved: the gate has to see
-     /// the bundled adapter the dialog can offer, not only the native tools.
+     /// The dialog itself, for a toolset already resolved.
      pub(super) fn open_new_session_dialog_with(&mut self, tools: crate::tmux::AvailableTools) {
 +        self.open_new_session_dialog_with_choice(tools, None);
 +    }
