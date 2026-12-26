@@ -17,7 +17,7 @@
   # build machine keep more generations
   programs.nh.clean = {
     dates = lib.mkForce "weekly";
-    extraArgs = lib.mkForce "--keep 5 --keep-since 4w";
+    extraArgs = lib.mkForce "--keep 5 --keep-since 2w";
   };
 
   services.sing-box.settings = {
