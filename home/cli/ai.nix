@@ -19,10 +19,11 @@
         # Workflow
 
         OS is NixOS. If a command is not available, invoke it via `nix shell nixpkgs#<package> -c <command>`.
-
         Before reporting a task complete, clean up incidental artifacts you generated (e.g. `nix build`'s `result` symlink, scratch files under `/tmp`). Leave alone pre-existing files, normal build outputs (`target/`, `dist/`), and outputs the user asked to keep. Ask if unsure.
 
         Create manual git worktrees under `.pi/worktrees/` at the project root. Agent of Empires (AoE) owns `.pi/aoe-worktrees/<branch>`; if the current directory is inside it, you are on that session's branch in a separate checkout — work in place, avoid nested worktrees or branch switches, and do not push unless asked (AoE may clean up the worktree and branch later).
+
+        Do not recursively search the entire home directory or broad configuration roots such as `~/.config`. Restrict searches to relevant projects, application directories, or files.
 
         Use `bg_run` instead of `bash` for long-running shell tasks, such as builds, test suites, dev servers, and large file transfers. Set `isAgent: false` and default to `surviveReload: true` to preserve ordinary shell tasks across an in-process Pi `/reload`. Do not use `nohup` or `setsid` to detach tasks, as this prevents tracking.
 
